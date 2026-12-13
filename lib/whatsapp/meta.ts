@@ -63,16 +63,29 @@ function token(): string {
   return t;
 }
 
+/**
+ * Meta intermittently refuses sends from a newly approved number with #131037 (display name
+ * approval) while its servers catch up. The same send usually succeeds a moment later, so that
+ * one error is retried a couple of times. Every other error fails immediately.
+ */
+export const DISPLAY_NAME_RETRIES = 2;
+export const RETRY_DELAY_MS = 600;
+
 async function send(toE164: string, message: Record<string, unknown>): Promise<void> {
   const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   if (!phoneId) throw new Error("WHATSAPP_PHONE_NUMBER_ID not set");
-  const res = await fetch(`${GRAPH}/${phoneId}/messages`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messaging_product: "whatsapp", to: toE164.replace(/\D/g, ""), ...message }),
-  });
-  if (!res.ok) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${GRAPH}/${phoneId}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", to: toE164.replace(/\D/g, ""), ...message }),
+    });
+    if (res.ok) return;
     const { error } = await res.json().catch(() => ({ error: undefined }));
+    if (error?.code === 131037 && attempt < DISPLAY_NAME_RETRIES) {
+      await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+      continue;
+    }
     throw new Error(`WhatsApp send failed: ${res.status} ${error?.code ?? ""} ${error?.message ?? ""}`);
   }
 }
