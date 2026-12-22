@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import NbShell from "@/components/tracker/nb/NbShell";
+import "./newui.css";
 
 // Private app routes — keep out of search indexes (belt + braces with robots.txt).
 export const metadata: Metadata = {
@@ -21,9 +23,18 @@ export default async function TrackerLayout({
     return <div className="overflow-x-hidden">{children}</div>;
   }
 
+  const { data: profile } = await supabase
+    .from("user_profiles")
+    .select("name")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const name = (profile?.name as string | null | undefined)?.trim();
+  const email = user.email ?? user.phone ?? "Your account";
+  const initial = (name || email.replace(/^\+\d+/, "")).charAt(0).toUpperCase() || "U";
+
   return (
-    <div className="min-h-screen bg-navy-dark font-inter overflow-x-hidden">
+    <NbShell initial={initial} email={email}>
       {children}
-    </div>
+    </NbShell>
   );
 }

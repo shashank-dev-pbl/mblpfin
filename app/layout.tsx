@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import { headers } from "next/headers";
-import { Playfair_Display, Inter } from "next/font/google";
+import { Playfair_Display, Inter, Bricolage_Grotesque, Kalam } from "next/font/google";
 import "./globals.css";
 import { BRAND } from "@/lib/constants";
 import {
@@ -31,6 +31,21 @@ const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
   display: "swap",
+});
+
+// New app UI (tracker): Bricolage Grotesque for interface text, Kalam (handwriting)
+// for ledger amounts, entry titles and notes only.
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  variable: "--font-bricolage",
+  display: "swap",
+});
+
+const kalam = Kalam({
+  subsets: ["latin"],
+  variable: "--font-kalam",
+  display: "swap",
+  weight: ["400", "700"],
 });
 
 export const metadata: Metadata = {
@@ -97,7 +112,7 @@ export default async function RootLayout({
   } = await supabase.auth.getUser();
 
   return (
-    <html lang="en" className={`${playfair.variable} ${inter.variable}`}>
+    <html lang="en" className={`${playfair.variable} ${inter.variable} ${bricolage.variable} ${kalam.variable}`}>
       <head>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         {/* Note: per-page canonicals are injected automatically by Next.js

@@ -77,6 +77,9 @@ export default function Navbar() {
     ? (user.phone ?? user.email ?? "U").replace(/^\+\d+/, "").charAt(0).toUpperCase() || "U"
     : "U";
 
+  // The tracker has its own shell (components/tracker/nb/NbShell.tsx).
+  if (isTracker && user) return null;
+
   return (
     <header className="sticky top-0 z-50 bg-[#0A1628] border-b border-white/[0.08]">
       <nav className="max-w-content mx-auto px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
