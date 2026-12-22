@@ -30,26 +30,28 @@ export default async function SettingsPage() {
   ]);
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
-      <div className="mb-7">
-        <h1 className="font-playfair text-2xl font-bold text-white">
-          Settings
-        </h1>
-        <p className="mt-1 text-white/40 text-sm">
-          Manage your profile, categories, and labels.
-        </p>
+    <div className="nb-page">
+      <div className="nb-hrow">
+        <div>
+          <h1 className="nb-h">Settings</h1>
+          <p className="nb-sub">Your profile, categories and labels.</p>
+        </div>
       </div>
 
-      <ProfileSection
-        initialName={profile?.name ?? ""}
-        initialUsername={profile?.username ?? ""}
-      />
+      <div className="nb-dark" style={{ marginTop: 0 }}>
+        <ProfileSection
+          initialName={profile?.name ?? ""}
+          initialUsername={profile?.username ?? ""}
+        />
+      </div>
 
-      <SettingsClient
-        initialCategories={categories ?? []}
-        initialLabels={labels ?? []}
-        userId={user.id}
-      />
-    </main>
+      <div className="nb-dark">
+        <SettingsClient
+          initialCategories={categories ?? []}
+          initialLabels={labels ?? []}
+          userId={user.id}
+        />
+      </div>
+    </div>
   );
 }

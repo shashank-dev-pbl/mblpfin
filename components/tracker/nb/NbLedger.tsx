@@ -11,6 +11,7 @@ import ConfirmDeleteDialog from "@/components/tracker/ConfirmDeleteDialog";
 import { formatMoney } from "@/lib/tracker/money";
 import { track } from "@/lib/analytics/track";
 import { useToast } from "./Toast";
+import DarkScope from "./DarkScope";
 
 /** One line in the ledger. A transfer's two legs collapse into one entry. */
 export interface LedgerEntry {
@@ -93,12 +94,15 @@ export default function NbLedger({
   wallets,
   analyticsSource,
   limit,
+  onChanged,
 }: {
   transactions: Transaction[];
   wallets: Wallet[];
   analyticsSource?: string;
   /** Show only the newest N entries. */
   limit?: number;
+  /** Called after an edit or a committed delete, so a client-fetched list can reload. */
+  onChanged?: () => void;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -149,6 +153,7 @@ export default function NbLedger({
           return;
         }
         router.refresh();
+        onChanged?.();
       },
     });
   }
@@ -192,6 +197,7 @@ export default function NbLedger({
         })}
       </div>
 
+      <DarkScope>
       {viewing && (
         <TransactionDetail
           tx={viewing}
@@ -206,6 +212,7 @@ export default function NbLedger({
           onCreated={() => {
             setEditing(null);
             router.refresh();
+            onChanged?.();
           }}
           onClose={() => setEditing(null)}
         />
@@ -220,6 +227,7 @@ export default function NbLedger({
           }}
         />
       )}
+      </DarkScope>
     </>
   );
 }

@@ -2,6 +2,8 @@ export const dynamic = "force-dynamic";
 
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
+import { walletTotals } from "@/lib/tracker/balance";
+import { formatMoney } from "@/lib/tracker/money";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/tracker/fetch-all";
 import type { Transaction } from "@/components/tracker/TransactionFeed";
@@ -61,115 +63,70 @@ export default async function WalletDetailPage({
 
   const transactions: Transaction[] = rawTx;
 
-  // Compute wallet-level stats using entry_type
-  let totalIn = 0;
-  let totalOut = 0;
-  let transfersIn = 0;
-  let transfersOut = 0;
-
-  for (const tx of transactions) {
-    const raw = Number(tx.amount);
-    const abs = Math.abs(raw);
-    const entryType = tx.entry_type ?? (tx.type === "credit" ? "income" : "expense");
-
-    if (entryType === "income" || tx.is_opening_balance) {
-      totalIn += abs;
-    } else if (entryType === "expense") {
-      totalOut += abs;
-    } else if (entryType === "transfer") {
-      if (raw > 0) {
-        // Credit leg — money arrived into this wallet
-        transfersIn += abs;
-      } else {
-        // Debit leg — money left this wallet
-        transfersOut += abs;
-      }
-    }
-  }
-
-  const netBalance = totalIn - totalOut + transfersIn - transfersOut;
-
-  const accent = wallet.color ?? "#2563EB";
-
-  function fmt(n: number) {
-    return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  }
+  const { totalIn, totalOut, transfersIn, transfersOut, balance: netBalance } = walletTotals(transactions);
+  const accent = wallet.color ?? "#2D52C4";
 
   return (
     <>
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-        {/* Back */}
-        <Link
-          href="/tracker/wallets"
-          className="inline-flex items-center gap-1.5 text-sm text-white/40 hover:text-white/70 transition"
-        >
-          ← Back to Wallets
+      <div className="nb-page">
+        <Link href="/tracker/wallets" className="nb-back">
+          ← All wallets
         </Link>
 
-        {/* Wallet header */}
-        <div
-          className="bg-white/5 border border-white/10 rounded-2xl p-6"
-          style={{ borderLeft: `4px solid ${accent}` }}
-        >
-          <div className="text-4xl mb-3">{wallet.emoji ?? "💼"}</div>
-          <h1 className="font-playfair text-2xl font-bold text-white">
-            {wallet.name}
-          </h1>
-          <p className="text-white/40 text-sm mt-1">
-            {transactions.length} transaction{transactions.length !== 1 ? "s" : ""}
-          </p>
-        </div>
-
-        {/* Wallet stats */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="bg-white/5 border border-white/10 rounded-xl p-3 sm:p-5 min-w-0 overflow-hidden">
-            <p className="text-xs font-medium text-white/40 uppercase tracking-wider mb-1 sm:mb-2 truncate">
-              Total In
-            </p>
-            <p className="text-green-400 font-bold text-sm sm:text-base md:text-lg truncate">{fmt(totalIn)}</p>
-            <p className="text-white/30 text-xs mt-1">All time</p>
-          </div>
-          <div className="bg-white/5 border border-white/10 rounded-xl p-3 sm:p-5 min-w-0 overflow-hidden">
-            <p className="text-xs font-medium text-white/40 uppercase tracking-wider mb-1 sm:mb-2 truncate">
-              Total Out
-            </p>
-            <p className="text-red-400 font-bold text-sm sm:text-base md:text-lg truncate">{fmt(totalOut)}</p>
-            <p className="text-white/30 text-xs mt-1">All time</p>
-          </div>
-          <div className="bg-white/5 border border-white/10 rounded-xl p-3 sm:p-5 min-w-0 overflow-hidden">
-            <p className="text-xs font-medium text-white/40 uppercase tracking-wider mb-1 sm:mb-2 truncate">
-              Net Balance
-            </p>
-            <p className={`font-bold text-sm sm:text-base md:text-lg truncate ${netBalance >= 0 ? "text-green-400" : "text-red-400"}`}>
-              {netBalance >= 0 ? "+" : "−"}{fmt(Math.abs(netBalance))}
-            </p>
-            <p className="text-white/30 text-xs mt-1">All time</p>
-          </div>
-        </div>
-
-        {/* Transfer breakdown — only shown when this wallet has transfers */}
-        {(transfersIn > 0 || transfersOut > 0) && (
-          <div className="grid grid-cols-2 gap-2 -mt-4">
-            <div className="bg-white/[0.03] border border-white/8 rounded-xl px-4 py-3 flex items-center justify-between">
-              <p className="text-xs text-white/40">Transfers In</p>
-              <p className="text-blue-300 font-semibold text-sm">+{fmt(transfersIn)}</p>
+        <div className="nb-card" style={{ borderTop: `8px solid ${accent}` }}>
+          <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+            <span style={{ fontSize: 40, lineHeight: 1 }} aria-hidden="true">
+              {wallet.emoji ?? "💼"}
+            </span>
+            <div style={{ flex: 1, minWidth: 180 }}>
+              <h1 className="nb-h">{wallet.name}</h1>
+              <p className="nb-sub">
+                {transactions.length} {transactions.length === 1 ? "entry" : "entries"}
+              </p>
             </div>
-            <div className="bg-white/[0.03] border border-white/8 rounded-xl px-4 py-3 flex items-center justify-between">
-              <p className="text-xs text-white/40">Transfers Out</p>
-              <p className="text-blue-300/70 font-semibold text-sm">−{fmt(transfersOut)}</p>
+            <div style={{ textAlign: "right" }}>
+              <small style={{ color: "var(--grey)", fontWeight: 600 }}>Balance today</small>
+              <div
+                className={netBalance < 0 ? "out" : ""}
+                style={{ fontFamily: "var(--hand)", fontWeight: 700, fontSize: 32, lineHeight: 1.1 }}
+              >
+                {formatMoney(netBalance)}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="nb-g nb-g2" style={{ marginTop: 14 }}>
+          <div className="nb-card nb-stat">
+            <small>Money in</small>
+            <b className="in">{formatMoney(totalIn)}</b>
+            <em>All time, opening balance included</em>
+          </div>
+          <div className="nb-card nb-stat">
+            <small>Money out</small>
+            <b className="out">{formatMoney(totalOut)}</b>
+            <em>All time</em>
+          </div>
+        </div>
+
+        {(transfersIn > 0 || transfersOut > 0) && (
+          <div className="nb-g nb-g2" style={{ marginTop: 14 }}>
+            <div className="nb-card nb-stat">
+              <small>Transfers in</small>
+              <b className="tr">+{formatMoney(transfersIn)}</b>
+              <em>From your other wallets</em>
+            </div>
+            <div className="nb-card nb-stat">
+              <small>Transfers out</small>
+              <b className="tr">−{formatMoney(transfersOut)}</b>
+              <em>To your other wallets</em>
             </div>
           </div>
         )}
 
-        {/* Transactions with category filter */}
-        <WalletDetailFilter
-          transactions={transactions}
-          wallets={allWallets ?? []}
-          accent={accent}
-          walletName={wallet.name}
-        />
-    </main>
-    <WalletDetailFAB defaultWalletId={wallet.id} wallets={(allWallets ?? []) as Wallet[]} />
+        <WalletDetailFilter transactions={transactions} wallets={allWallets ?? []} accent={accent} walletName={wallet.name} />
+      </div>
+      <WalletDetailFAB defaultWalletId={wallet.id} wallets={(allWallets ?? []) as Wallet[]} />
     </>
   );
 }

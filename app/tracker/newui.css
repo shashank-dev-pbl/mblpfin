@@ -39,10 +39,9 @@
 .nb *::after {
   box-sizing: border-box;
 }
-.nb button,
-.nb input,
-.nb select,
-.nb textarea {
+/* :where() keeps these at zero specificity so legacy Tailwind utilities
+   (text-white etc.) inside dark overlays still win. */
+:where(.nb) :where(button, input, select, textarea) {
   font: inherit;
   color: inherit;
 }
@@ -64,11 +63,12 @@
     scroll-behavior: auto !important;
   }
 }
-.nb h1,
-.nb h2,
-.nb h3,
-.nb h4 {
+:where(.nb) :where(h1, h2, h3, h4) {
   font-family: var(--f);
+}
+.nb h1.nb-h,
+.nb h2.nb-wh2,
+.nb .nb-card h3 {
   color: var(--ink);
 }
 
@@ -914,4 +914,191 @@
   color: #fff;
   font-family: var(--font-inter), system-ui, sans-serif;
   flex: 1;
+}
+
+
+/* Dark overlays (add/edit entry, entry detail, confirm) keep their dark look.
+   <DarkScope> gives them white text + Inter regardless of the light page. */
+.nb-darkscope {
+  display: contents;
+  color: #fff;
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-size: 16px;
+}
+/* A legacy section shown as a dark card on the paper page. */
+.nb-dark {
+  background: #0f1e40;
+  color: #fff;
+  font-family: var(--font-inter), system-ui, sans-serif;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  padding: 18px;
+  margin-top: 14px;
+  overflow: hidden;
+}
+.nb-dark main,
+.nb-dark > div {
+  max-width: none;
+}
+
+/* ── filters, search, summary ───────────────────────────────────────────── */
+.nb-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 12px;
+}
+.nb-search {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  padding: 0 10px;
+}
+.nb-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  padding: 9px 0;
+}
+.nb-search input:focus-visible {
+  outline: 0;
+}
+.nb-search:focus-within {
+  outline: 3px solid var(--saffron);
+  outline-offset: 2px;
+}
+.nb-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 10px;
+  scrollbar-width: none;
+}
+.nb-chips::-webkit-scrollbar {
+  display: none;
+}
+.nb-chip {
+  flex: 0 0 auto;
+  border: 1.5px solid var(--ink);
+  background: #fff;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-weight: 700;
+  font-size: 13px;
+  min-height: 34px;
+}
+.nb-chip[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+.nb-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  align-items: baseline;
+  padding: 10px 14px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  margin-bottom: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.nb-sum b {
+  font-weight: 800;
+  color: var(--ink);
+}
+.nb-sum .grow {
+  flex: 1;
+}
+
+/* wallets */
+.nb-wallets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+@container app (max-width: 1000px) {
+  .nb-wallets {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@container app (max-width: 560px) {
+  .nb-wallets {
+    grid-template-columns: 1fr;
+  }
+}
+.nb-wal {
+  position: relative;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 3px 0 var(--ink);
+  overflow: hidden;
+}
+.nb-wal > a {
+  display: block;
+  padding: 16px 16px 14px;
+  text-decoration: none;
+  color: var(--ink);
+  border-top: 6px solid var(--wc, var(--blue));
+}
+.nb-wal .em {
+  font-size: 28px;
+  line-height: 1;
+}
+.nb-wal b {
+  display: block;
+  font-size: 17px;
+  margin-top: 8px;
+}
+.nb-wal .bal {
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 24px;
+  margin-top: 2px;
+}
+.nb-wal small {
+  display: block;
+  color: var(--grey);
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+.nb-wal .nb-acts {
+  position: absolute;
+  top: 14px;
+  right: 6px;
+  padding: 0;
+}
+.nb-back {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 700;
+  color: var(--blue);
+  text-decoration: none;
+  margin-bottom: 10px;
+}
+
+/* skeletons */
+.nb-skel {
+  background: linear-gradient(90deg, var(--paper-2), #fff, var(--paper-2));
+  background-size: 200% 100%;
+  animation: nb-sh 1.4s infinite linear;
+  border: 1.5px solid var(--rule);
+  border-radius: 12px;
+}
+@keyframes nb-sh {
+  to {
+    background-position: -200% 0;
+  }
 }

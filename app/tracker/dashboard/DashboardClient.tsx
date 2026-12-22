@@ -9,6 +9,7 @@ import { type NeedWantData } from "@/components/tracker/NeedWantRatio";
 import { type Transaction } from "@/components/tracker/TransactionFeed";
 import NbPeriodBar, { type Period } from "@/components/tracker/nb/NbPeriodBar";
 import NbLedger from "@/components/tracker/nb/NbLedger";
+import DarkScope from "@/components/tracker/nb/DarkScope";
 import { useNbAddEntry } from "@/components/tracker/nb/NbShell";
 import { formatMoney, formatShort } from "@/lib/tracker/money";
 import Link from "next/link";
@@ -374,7 +375,11 @@ export default function DashboardClient({
         <NbLedger transactions={periodFiltered} wallets={wallets} analyticsSource="dashboard_feed" limit={12} />
       </div>
 
-      {showModal && <AddEntryModal wallets={wallets} onCreated={handleCreated} onClose={() => setShowModal(false)} />}
+      {showModal && (
+        <DarkScope>
+          <AddEntryModal wallets={wallets} onCreated={handleCreated} onClose={() => setShowModal(false)} />
+        </DarkScope>
+      )}
     </>
   );
 }

@@ -30,7 +30,13 @@ const BOTTOM = [
 ];
 
 /** Screens that have been moved to the new look. Everything else keeps its dark panel for now. */
-const MIGRATED = new Set<string>(["/tracker/dashboard"]);
+const MIGRATED = [
+  "/tracker/dashboard",
+  "/tracker/transactions",
+  "/tracker/wallets",
+  "/tracker/analytics",
+  "/tracker/settings",
+];
 
 /* ── "Add entry" registration ──────────────────────────────────────────────
  * A page that can open the add-entry sheet registers a handler; the shell's
@@ -100,7 +106,7 @@ export default function NbShell({
   }
 
   const current = TABS.find((t) => pathname === t.href || pathname.startsWith(t.href + "/"));
-  const migrated = MIGRATED.has(pathname);
+  const migrated = MIGRATED.some((m) => pathname === m || pathname.startsWith(m + "/"));
   const title = BOTTOM.find((b) => current && b.href === current.href)?.title ?? "MBL PFin";
 
   // Onboarding is a walled-garden step: no app chrome until it's done.

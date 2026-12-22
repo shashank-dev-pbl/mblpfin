@@ -1,28 +1,24 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import AddEntryModal from "@/components/tracker/AddEntryModal";
-import TransactionFeed, { type Transaction } from "@/components/tracker/TransactionFeed";
-import PeriodFilter from "@/components/tracker/PeriodFilter";
+import type { Transaction } from "@/components/tracker/TransactionFeed";
+import NbPeriodBar, { type Period } from "@/components/tracker/nb/NbPeriodBar";
+import NbLedger from "@/components/tracker/nb/NbLedger";
+import DarkScope from "@/components/tracker/nb/DarkScope";
+import { useNbAddEntry } from "@/components/tracker/nb/NbShell";
+import { useToast } from "@/components/tracker/nb/Toast";
+import { formatMoney } from "@/lib/tracker/money";
 import { fetchAllRows } from "@/lib/tracker/fetch-all";
 import type { Wallet } from "@/components/tracker/CreateWalletModal";
 import RecurringSection from "./RecurringSection";
 
-function SkeletonRow() {
-  return (
-    <div className="animate-pulse bg-white/5 border border-white/8 rounded-xl px-4 py-3 flex items-center gap-3">
-      <div className="flex-1 space-y-2">
-        <div className="h-3 bg-white/10 rounded w-2/3" />
-        <div className="h-2.5 bg-white/8 rounded w-1/3" />
-      </div>
-      <div className="h-4 bg-white/10 rounded w-16 shrink-0" />
-    </div>
-  );
-}
+type Tab = "entries" | "repeating";
+type TypeFilter = "all" | "expense" | "income" | "transfer";
 
-type Tab = "transactions" | "recurring";
+const typeOf = (t: Transaction) => t.entry_type ?? (t.type === "credit" ? "income" : "expense");
 
 export default function TransactionsClient({
   initialTransactions,
@@ -32,29 +28,38 @@ export default function TransactionsClient({
   wallets: Wallet[];
 }) {
   const router = useRouter();
+  const toast = useToast();
   const supabase = useRef(createClient()).current;
-  const [activeTab, setActiveTab] = useState<Tab>("transactions");
+  const [tab, setTab] = useState<Tab>("entries");
   const [showModal, setShowModal] = useState(false);
-  const [toast, setToast] = useState(false);
 
+  const [period, setPeriod] = useState<Period | null>(null);
   const [periodTx, setPeriodTx] = useState<Transaction[] | null>(null);
-  const [periodLabel, setPeriodLabel] = useState("");
-  const [periodLoading, setPeriodLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+
+  const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+  const [walletId, setWalletId] = useState("all");
+  const [category, setCategory] = useState("all");
+
+  useNbAddEntry(() => setShowModal(true));
 
   const handlePeriodChange = useCallback(
-    async (start: string, end: string, label: string) => {
-      setPeriodLabel(label);
-      setPeriodLoading(true);
+    async (p: Period, silent = false) => {
+      setPeriod(p);
+      if (!silent) setLoading(true);
+      setLoadError(false);
       // Paged: a single response is silently capped at 1000 rows.
-      const { data } = await fetchAllRows<Transaction>(
+      const { data, error } = await fetchAllRows<Transaction>(
         (from, to) =>
           supabase
             .from("transactions")
             .select(
               "*, categories(name), wallet:wallets!transactions_wallet_id_fkey(name, emoji, color), transaction_labels(label_id, labels(name)), recurring_id"
             )
-            .gte("date", start)
-            .lte("date", end)
+            .gte("date", p.start)
+            .lte("date", p.end)
             .order("date", { ascending: false })
             .order("created_at", { ascending: false })
             .order("id", { ascending: false })
@@ -63,149 +68,209 @@ export default function TransactionsClient({
             error: { message: string } | null;
           }>
       );
+      if (error) setLoadError(true);
       setPeriodTx(data);
-      setPeriodLoading(false);
+      setLoading(false);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    [supabase]
   );
 
-  // While the first fetch hasn't completed yet, fall back to the server-provided list
-  const transactions = periodTx ?? initialTransactions;
+  const all = periodTx ?? initialTransactions;
+
+  const categories = useMemo(
+    () => [...new Set(all.map((t) => t.categories?.name).filter((n): n is string => Boolean(n)))].sort(),
+    [all]
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return all.filter((t) => {
+      if (walletId !== "all" && t.wallet_id !== walletId) return false;
+      if (category !== "all" && t.categories?.name !== category) return false;
+      if (typeFilter !== "all" && typeOf(t) !== typeFilter) return false;
+      if (q) {
+        const hay = [t.description, t.note, t.categories?.name, t.wallet?.name].filter(Boolean).join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [all, query, typeFilter, walletId, category]);
+
+  const sums = useMemo(() => {
+    let spent = 0;
+    let earned = 0;
+    const seenTransfers = new Set<string>();
+    let entries = 0;
+    for (const t of filtered) {
+      const et = typeOf(t);
+      if (et === "transfer") {
+        const key = t.transfer_id ?? t.id;
+        if (!seenTransfers.has(key)) {
+          seenTransfers.add(key);
+          entries++;
+        }
+        continue;
+      }
+      entries++;
+      const a = Math.abs(Number(t.amount));
+      if (et === "income") earned += a;
+      else spent += a;
+    }
+    return { spent, earned, entries };
+  }, [filtered]);
+
+  const filtersOn = query !== "" || typeFilter !== "all" || walletId !== "all" || category !== "all";
+
+  function clearFilters() {
+    setQuery("");
+    setTypeFilter("all");
+    setWalletId("all");
+    setCategory("all");
+  }
 
   function handleCreated() {
     setShowModal(false);
-    setToast(true);
-    setTimeout(() => setToast(false), 3000);
+    toast.show({ message: "Entry logged" });
     router.refresh();
+    if (period) void handlePeriodChange(period, true);
   }
 
-  // Render recurring tab
-  if (activeTab === "recurring") {
-    return (
-      <>
-        {/* Tab bar */}
-        <div className="max-w-3xl mx-auto px-6 pt-12">
-          <TabBar active={activeTab} onChange={setActiveTab} />
-        </div>
-        <RecurringSection wallets={wallets} />
-      </>
-    );
-  }
+  const TYPES: { id: TypeFilter; label: string }[] = [
+    { id: "all", label: "All" },
+    { id: "expense", label: "Spent" },
+    { id: "income", label: "Earned" },
+    { id: "transfer", label: "Transfers" },
+  ];
 
   return (
     <>
-      <main className="max-w-3xl mx-auto px-6 py-12">
-        {/* Tab bar */}
-        <div className="mb-6">
-          <TabBar active={activeTab} onChange={setActiveTab} />
-        </div>
-
-        {/* Page title + action */}
-        <div className="flex items-start justify-between mb-6 gap-4">
+      <div className="nb-page">
+        <div className="nb-hrow">
           <div>
-            <h1 className="font-playfair text-3xl font-bold text-white">Transactions</h1>
-            {!periodLoading && (
-              <p className="mt-1.5 text-white/45 text-sm">
-                {transactions.length === 0
-                  ? `No entries in ${periodLabel}`
-                  : `${transactions.length} entr${transactions.length !== 1 ? "ies" : "y"}`}
-              </p>
-            )}
+            <h1 className="nb-h">Transactions</h1>
+            <p className="nb-sub">Your notebook, day by day.</p>
           </div>
-          <button
-            data-ga="add_entry_click" data-ga-cta-location="transactions" onClick={() => setShowModal(true)}
-            className="flex-shrink-0 flex items-center gap-1.5 bg-white text-[#0F1E40] text-sm font-semibold rounded-xl px-5 py-2.5 hover:bg-white/90 transition"
-          >
-            <span className="text-base leading-none">+</span> Add Entry
-          </button>
-        </div>
-
-        {/* Period filter */}
-        <div className="mb-6">
-          <PeriodFilter onChange={handlePeriodChange} />
-        </div>
-
-        {/* Content */}
-        {periodLoading ? (
-          <div className="space-y-2">
-            <SkeletonRow />
-            <SkeletonRow />
-            <SkeletonRow />
-          </div>
-        ) : transactions.length === 0 ? (
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-16 text-center">
-            <div className="text-5xl mb-5">📋</div>
-            <h2 className="font-playfair text-xl font-semibold text-white mb-2">
-              No transactions in {periodLabel}
-            </h2>
-            <p className="text-white/40 text-sm mb-6 max-w-xs mx-auto">
-              Try a different period or log a new entry.
-            </p>
-            <button
-              data-ga="add_entry_click" data-ga-cta-location="transactions" onClick={() => setShowModal(true)}
-              className="bg-white text-[#0F1E40] text-sm font-semibold rounded-xl px-6 py-2.5 hover:bg-white/90 transition"
-            >
-              + Add Entry
+          <div className="nb-seg" role="group" aria-label="View">
+            <button type="button" aria-pressed={tab === "entries"} onClick={() => setTab("entries")}>
+              Entries
             </button>
+            <button type="button" aria-pressed={tab === "repeating"} onClick={() => setTab("repeating")}>
+              Repeating
+            </button>
+          </div>
+        </div>
+
+        {tab === "repeating" ? (
+          <div className="nb-dark">
+            <RecurringSection wallets={wallets} />
           </div>
         ) : (
           <>
-            <p className="text-xs font-semibold text-white/30 uppercase tracking-widest mb-4">
-              {periodLabel}
-            </p>
-            <TransactionFeed transactions={transactions} wallets={wallets} analyticsSource="transactions_page" />
+            <NbPeriodBar onChange={handlePeriodChange} />
+
+            <div className="nb-bar">
+              <label className="nb-search">
+                <span aria-hidden="true">🔍</span>
+                <span className="nb-sr">Search entries</span>
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search by name, note or category"
+                />
+              </label>
+              {wallets.length > 0 && (
+                <label>
+                  <span className="nb-sr">Wallet</span>
+                  <select className="nb-select" value={walletId} onChange={(e) => setWalletId(e.target.value)}>
+                    <option value="all">All wallets</option>
+                    {wallets.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.emoji} {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {categories.length > 0 && (
+                <label>
+                  <span className="nb-sr">Category</span>
+                  <select className="nb-select" value={category} onChange={(e) => setCategory(e.target.value)}>
+                    <option value="all">All categories</option>
+                    {categories.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+
+            <div className="nb-chips" role="group" aria-label="Entry type">
+              {TYPES.map((t) => (
+                <button key={t.id} type="button" className="nb-chip" aria-pressed={typeFilter === t.id} onClick={() => setTypeFilter(t.id)}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {!loading && (
+              <div className="nb-sum" aria-live="polite">
+                <span>
+                  <b>{sums.entries}</b> {sums.entries === 1 ? "entry" : "entries"}
+                </span>
+                <span>
+                  Spent <b className="out">{formatMoney(sums.spent)}</b>
+                </span>
+                <span>
+                  Earned <b className="in">{formatMoney(sums.earned)}</b>
+                </span>
+                <span className="grow" />
+                {filtersOn && (
+                  <button type="button" className="nb-link" onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            )}
+
+            {loadError ? (
+              <div className="nb-card nb-empty">
+                <b>Couldn&apos;t load this period</b>
+                Check your connection and try the arrows again.
+              </div>
+            ) : loading ? (
+              <div aria-busy="true">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="nb-skel" style={{ height: 56, marginBottom: 8 }} />
+                ))}
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="nb-card nb-empty">
+                <b>{filtersOn ? "Nothing matches those filters" : `No entries in ${period?.label ?? "this period"}`}</b>
+                {filtersOn ? (
+                  <button type="button" className="nb-link" onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                ) : (
+                  <button type="button" className="nb-btn" style={{ marginTop: 10 }} onClick={() => setShowModal(true)} data-ga="add_entry_click" data-ga-cta-location="transactions">
+                    Add an entry
+                  </button>
+                )}
+              </div>
+            ) : (
+              <NbLedger transactions={filtered} wallets={wallets} analyticsSource="transactions_page" onChanged={() => period && void handlePeriodChange(period, true)} />
+            )}
           </>
         )}
-      </main>
-
-      {/* Floating Add button (mobile) */}
-      <button
-        data-ga="add_entry_click" data-ga-cta-location="transactions" onClick={() => setShowModal(true)}
-        className="fixed bottom-6 right-6 sm:hidden w-14 h-14 bg-white text-[#0F1E40] rounded-full shadow-2xl text-2xl font-bold flex items-center justify-center hover:bg-white/90 transition active:scale-95"
-        aria-label="Add Entry"
-      >
-        +
-      </button>
-
-      {/* Toast */}
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-green-500 text-white text-sm font-medium px-5 py-2.5 rounded-full shadow-lg z-50 pointer-events-none animate-fade-in">
-          Entry logged
-        </div>
-      )}
+      </div>
 
       {showModal && (
-        <AddEntryModal
-          wallets={wallets}
-          onCreated={handleCreated}
-          onClose={() => setShowModal(false)}
-        />
+        <DarkScope>
+          <AddEntryModal wallets={wallets} onCreated={handleCreated} onClose={() => setShowModal(false)} />
+        </DarkScope>
       )}
     </>
-  );
-}
-
-function TabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void }) {
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "transactions", label: "Transactions" },
-    { id: "recurring",    label: "🔁 Recurring" },
-  ];
-  return (
-    <div className="flex gap-1 bg-white/[0.04] border border-white/[0.08] rounded-xl p-1 w-fit">
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          onClick={() => onChange(t.id)}
-          className={`font-inter text-sm px-4 py-1.5 rounded-lg transition-colors ${
-            active === t.id
-              ? "bg-white text-[#0A1628] font-semibold"
-              : "text-white/45 hover:text-white/70"
-          }`}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
   );
 }
